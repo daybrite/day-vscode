@@ -54,15 +54,15 @@ test('patch detection matches actual decoded paths exactly', () => {
 
 test('registry dependencies are the plain versions, under their package names', () => {
   const text = `[dependencies]
-day = { package = 'day-app', version = '0.6', features = ['model'] }
-day-core = '0.6'
+day = { package = 'day-app', version = '0.*', features = ['model'] }
+day-core = '0.*'
 local = { path = '../local' }
 forked = { git = 'https://example.com/forked' }
 inherited.workspace = true
 [workspace.dependencies]
-day-model = '0.6'
+day-model = '0.*'
 [target.'cfg(windows)'.dependencies]
-day-part-device = { version = '0.6' }
+day-part-device = { version = '0.*' }
 [package.metadata.x]
 day-not = '1'`;
   assert.deepEqual(new Set(registryDependencies(text)), new Set([
