@@ -68,7 +68,8 @@ on:
   # The e2e legs install the day CLI from day's main branch and a pinned VS Code; neither pushes
   # here, so a daily run is what notices when either moves out from under the extension.
   schedule:
-    - cron: "0 20 * * *"
+    - cron: "0 23 * * *" # 23:00 Eastern; staggered across daybrite.
+      timezone: America/New_York
   workflow_dispatch:
     inputs:
       dry-run-publish:
