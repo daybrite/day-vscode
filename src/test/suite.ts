@@ -935,9 +935,11 @@ const checks: Check[] = [
 
         const after = await lint.run(root);
         assert.ok(after);
+        // The project's other fixable findings (the CLI's manifest rules report some for a
+        // project this small) stay; the repaired one is the only one to go.
         assert.strictEqual(
           after.fixable,
-          0,
+          (counts.fixable ?? 0) - 1,
           "the repaired finding must not come back",
         );
         assert.strictEqual(lint.fixesIn(uri).length, 0);
