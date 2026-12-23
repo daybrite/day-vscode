@@ -463,10 +463,12 @@ jobs:
         working-directory: website
         run: npm run linkcheck
 
+      # Named after the attempt: `website-deploy` explains why.
       - name: Upload the Pages artifact
         if: ${{ github.ref == 'refs/heads/main' && github.event_name != 'pull_request' }}
         uses: actions/upload-pages-artifact@v5
         with:
+          name: github-pages-${{ github.run_attempt }}
           path: website/dist
 
   # Deployment is its own job for one reason: an environment's protection rules are evaluated when
@@ -505,29 +507,43 @@ jobs:
       cancel-in-progress: false
     steps:
       # Artifacts outlive the attempt that made them. Re-running a failed e2e leg re-runs
-      # `website` too, and its second `github-pages` upload leaves `deploy-pages` with two
+      # `website` too, and a second upload under one name leaves `deploy-pages` with two
       # candidates and no rule to choose: "Multiple artifacts named "github-pages" were
       # unexpectedly found for this workflow run. Artifact count is 2." (run 38093518615,
-      # attempts 2 and 3). The same shape appears within ONE attempt when the upload action's
-      # own finalize retry lands twice (actions/upload-pages-artifact#97). Keeping only the
-      # newest before deploying covers both, and does so on a re-run of this job alone, which a
-      # per-attempt artifact name (dayapp.yml's answer, where upload and deploy share a job)
-      # could not: the earlier attempt never uploaded under the new name.
-      - name: Drop all but the newest Pages artifact
+      # attempts 2 and 3). Deleting the older one here first was not enough: `deploy-pages`
+      # lists through a service that still showed it half a second later (run 51041297707,
+      # attempts 3 and 4). So `website` names its upload after the attempt, and this job
+      # deploys the newest by the name the run's own artifact list gives. Reading the name
+      # from the list, not from `github.run_attempt`, is what lets a re-run of this job alone
+      # work: its attempt never uploaded anything.
+      #
+      # One name can still appear twice within ONE attempt, when the upload action's own
+      # finalize retry lands twice (actions/upload-pages-artifact#97). Only the newest of
+      # those is kept.
+      - name: Pick the newest Pages artifact
+        id: pages
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
-          ids=$(gh api --paginate "repos/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID/artifacts" \
-            --jq '[.artifacts[] | select(.name == "github-pages")] | sort_by(.created_at) | .[:-1][].id')
-          for id in ${ids:-}; do
-            echo "::warning::deleted a stale 'github-pages' artifact (id $id) from an earlier upload in this run"
+          list=$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID/artifacts?per_page=100" \
+            --jq '[.artifacts[] | select(.name | startswith("github-pages-"))] | sort_by(.created_at)')
+          name=$(jq -r 'last | .name // empty' <<<"$list")
+          if [ -z "$name" ]; then
+            echo "::error::this run has no Pages artifact to deploy"
+            exit 1
+          fi
+          for id in $(jq -r --arg name "$name" '[.[] | select(.name == $name)] | .[:-1][].id' <<<"$list"); do
+            echo "::warning::deleted a duplicate '$name' artifact (id $id) from the same upload"
             gh api -X DELETE "repos/$GITHUB_REPOSITORY/actions/artifacts/$id" >/dev/null
           done
+          echo "name=$name" >> "$GITHUB_OUTPUT"
 
       - name: Deploy to GitHub Pages
         id: deploy
         uses: actions/deploy-pages@v5
+        with:
+          artifact_name: ${{ steps.pages.outputs.name }}
 
   # ── GitHub Release (tags): today's install channel ─────────────────────────────────────────
   # The website's Getting Started curls .../releases/latest/download/day-vscode.vsix, so keep
