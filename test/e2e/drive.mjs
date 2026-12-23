@@ -338,6 +338,14 @@ try {
   // What someone sees before they have anything: the walkthrough, then the New Project flow that
   // its first button starts. Photographed on every host because the answer differs: the target
   // list offers what that machine can build.
+  //
+  // The workbench appears before VS Code has registered the installed extensions, and the palette
+  // waits only 800 ms for them before it lists the built-in commands alone. A slow Windows runner
+  // typed the command below in that gap and found no match. The Day icon in the activity bar
+  // arrives with the extension's commands, so wait for it first.
+  await win
+    .locator('.activitybar .action-label[aria-label^="Day"]')
+    .waitFor({ state: "visible", timeout: 60_000 });
   await command(win, "Day: Get Started with Day");
   await win
     .locator(".gettingStartedContainer, .welcomePageContainer")
